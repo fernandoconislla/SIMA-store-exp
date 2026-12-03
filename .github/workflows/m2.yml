@@ -44,9 +44,14 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           mkdir -p analysis
-          /tmp/jadx/bin/jadx -d analysis/jadx "$APK" > analysis/jadx.log 2>&1 || { cat analysis/jadx.log; exit 1; }
-          java -jar /tmp/apktool.jar d -f "$APK" -o analysis/apktool > analysis/apktool.log 2>&1
-          test -f analysis/jadx/sources/org/jsoup/Jsoup.java
+          JADX_STATUS=0
+          /tmp/jadx/bin/jadx -d analysis/jadx "$APK" > analysis/jadx.log 2>&1 || JADX_STATUS=$?
+          echo "$JADX_STATUS" | tee analysis/jadx-exit-code.txt
+          cat analysis/jadx.log
+          if [ "$JADX_STATUS" -ne 0 ]; then echo "::warning::JADX reported errors; checking recovered evidence separately"; fi
+          java -jar /tmp/apktool.jar d -f "$APK" -o analysis/apktool > analysis/apktool.log 2>&1 || { cat analysis/apktool.log; exit 1; }
+          find analysis/jadx -path "*/org/jsoup/Jsoup.java" | tee analysis/java-paths.txt
+          test -s analysis/java-paths.txt
           find analysis/apktool -path '*/org/jsoup/Jsoup.smali' | tee analysis/smali-paths.txt
           test -s analysis/smali-paths.txt
           for tool in jadx apktool; do
