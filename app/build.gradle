@@ -1,0 +1,28 @@
+plugins { id 'com.android.application' }
+def selectedVersion = providers.gradleProperty('jsoupVersion').getOrElse('1.14.3')
+configurations { metadataArtifact }
+android {
+ namespace 'com.sima.experiment'
+ compileSdk 35
+ defaultConfig { applicationId 'com.sima.experiment'; minSdk 26; targetSdk 35; versionCode 1; versionName '1.0' }
+ buildTypes { release { minifyEnabled false } }
+ sourceSets { main { assets.srcDir layout.buildDirectory.dir('generated/dependencyAssets') } }
+}
+dependencies { implementation "org.jsoup:jsoup:${selectedVersion}"; metadataArtifact "org.jsoup:jsoup:${selectedVersion}"; testImplementation 'junit:junit:4.13.2' }
+tasks.register('dependencyEvidence') {
+ inputs.files(configurations.metadataArtifact)
+ outputs.dir(layout.buildDirectory.dir('generated/dependencyAssets'))
+ doLast {
+  def artifact = configurations.metadataArtifact.resolvedConfiguration.resolvedArtifacts.find { it.moduleVersion.id.group == 'org.jsoup' && it.name == 'jsoup' }
+  assert artifact != null
+  def resolved = artifact.moduleVersion.id.version
+  assert resolved == selectedVersion
+  def out = layout.buildDirectory.dir('generated/dependencyAssets/dependencies/org.jsoup/jsoup').get().asFile
+  out.mkdirs()
+  new File(out,'resolved.properties').text = "groupId=org.jsoup\nartifactId=jsoup\nversion=${resolved}\n"
+  def original = zipTree(artifact.file).matching { include 'META-INF/maven/org.jsoup/jsoup/pom.properties'; include 'META-INF/maven/org.jsoup/jsoup/pom.xml'; include 'META-INF/MANIFEST.MF' }
+  copy { from original; into out }
+  println "Resolved ${artifact.moduleVersion.id}; original metadata files: ${original.files*.name}"
+ }
+}
+tasks.named('preBuild').configure { dependsOn 'dependencyEvidence' }
