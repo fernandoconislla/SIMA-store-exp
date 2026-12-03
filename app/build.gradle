@@ -9,6 +9,10 @@ android {
  sourceSets { main { assets.srcDir layout.buildDirectory.dir('generated/dependencyAssets') } }
 }
 dependencies { implementation "org.jsoup:jsoup:${selectedVersion}"; metadataArtifact "org.jsoup:jsoup:${selectedVersion}"; testImplementation 'junit:junit:4.13.2' }
+tasks.withType(Test).configureEach {
+ systemProperty 'jsoupVersion', selectedVersion
+ testLogging { events 'passed', 'failed', 'skipped' }
+}
 tasks.register('dependencyEvidence') {
  inputs.files(configurations.metadataArtifact)
  outputs.dir(layout.buildDirectory.dir('generated/dependencyAssets'))
