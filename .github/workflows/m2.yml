@@ -32,12 +32,35 @@ jobs:
           unzip -p "$APK" assets/dependencies/org.jsoup/jsoup/resolved.properties | tee evidence.txt
           grep -Fx 'version=${{ matrix.version }}' evidence.txt
           unzip -p "$APK" assets/dependencies/org.jsoup/jsoup/META-INF/maven/org.jsoup/jsoup/pom.properties > original.properties || true
-          if [ -s original.properties ]; then cat original.properties; grep -Fx 'version=${{ matrix.version }}' original.properties; fi
+          test -s original.properties
+          cat original.properties
+          tr -d '\r' < original.properties | grep -Fx 'version=${{ matrix.version }}'
+      - name: Install reverse engineering tools
+        run: |
+          curl --fail --location --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -o /tmp/jadx.zip
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          curl --fail --location --retry 3 https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar -o /tmp/apktool.jar
+      - name: Decompile and verify dependency from APK only
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          mkdir -p analysis
+          /tmp/jadx/bin/jadx -d analysis/jadx "$APK" > analysis/jadx.log 2>&1 || { cat analysis/jadx.log; exit 1; }
+          java -jar /tmp/apktool.jar d -f "$APK" -o analysis/apktool > analysis/apktool.log 2>&1
+          test -f analysis/jadx/sources/org/jsoup/Jsoup.java
+          find analysis/apktool -path '*/org/jsoup/Jsoup.smali' | tee analysis/smali-paths.txt
+          test -s analysis/smali-paths.txt
+          for tool in jadx apktool; do
+            FILE=$(find "analysis/$tool" -path '*/org.jsoup/jsoup/pom.properties' -print -quit)
+            test -n "$FILE"
+            tr -d '\r' < "$FILE" | tee "analysis/$tool-version.txt" | grep -Fx 'version=${{ matrix.version }}'
+          done
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: m2-jsoup-${{ matrix.version }}
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             evidence.txt
+            analysis/
             original.properties
             app/build/test-results/testDebugUnitTest/
